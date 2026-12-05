@@ -35,7 +35,6 @@ impl Rule for SuspiciousUnicode {
                         "Non-ASCII character `{ch}` in code; possible homoglyph or obfuscation"
                     ),
                 ));
-                break;
             }
         }
     }
