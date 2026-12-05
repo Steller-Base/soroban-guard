@@ -43,6 +43,8 @@ OPTIONS:
     --format <fmt>        Output format: text, json, or sarif (default: text)
     --fail-on <level>     Exit non-zero when a finding at or above this level is present
                           (low, medium, high, none; default: high)
+    --severity <level>    Only display findings at or above this level; the exit code
+                          is still driven by --fail-on (low, medium, high; default: low)
     --disable <IDs>       Comma-separated rule identifiers to skip, e.g. SG001,SG005
     --exclude <path>      Skip any path containing this substring (repeatable)
     --baseline <file>     Suppress findings listed in a baseline file
@@ -62,6 +64,9 @@ soroban-guard contracts/
 
 # Machine-readable output for CI, failing on any medium+ finding.
 soroban-guard contracts/ --format json --fail-on medium
+
+# Only display high-severity findings; the exit code still follows --fail-on.
+soroban-guard contracts/ --severity high
 
 # Ignore the unchecked-arithmetic rule for a single run.
 soroban-guard contracts/ --disable SG002

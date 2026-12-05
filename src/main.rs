@@ -13,6 +13,7 @@ struct Options {
     paths: Vec<String>,
     format: String,
     fail_on: Option<Severity>,
+    severity: Severity,
     disable: Vec<String>,
     exclude: Vec<String>,
     baseline: Option<String>,
@@ -38,6 +39,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         paths: Vec::new(),
         format: "text".to_string(),
         fail_on: Some(Severity::High),
+        severity: Severity::Low,
         disable: Vec::new(),
         exclude: Vec::new(),
         baseline: None,
@@ -82,6 +84,12 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
                             .ok_or_else(|| format!("invalid severity `{value}`"))?,
                     );
                 }
+            }
+            "--severity" => {
+                i += 1;
+                let value = args.get(i).ok_or("--severity requires a value")?;
+                options.severity =
+                    Severity::parse(value).ok_or_else(|| format!("invalid severity `{value}`"))?;
             }
             "--disable" => {
                 i += 1;
@@ -210,10 +218,16 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         findings.retain(|finding| !known.contains(&baseline_key(finding)));
     }
 
+    let displayed: Vec<Finding> = findings
+        .iter()
+        .filter(|finding| finding.severity >= options.severity)
+        .cloned()
+        .collect();
+
     let output = match options.format.as_str() {
-        "json" => report::render_json(&findings),
-        "sarif" => report::render_sarif(&findings),
-        _ => report::render_text(&findings),
+        "json" => report::render_json(&displayed),
+        "sarif" => report::render_sarif(&displayed),
+        _ => report::render_text(&displayed),
     };
     print!("{output}");
     let _ = std::io::stdout().flush();
@@ -376,6 +390,9 @@ OPTIONS:
     --format <fmt>         Output format: text, json, or sarif (default: text)
     --fail-on <level>      Exit non-zero when a finding at or above this level is present.
                            Levels: low, medium, high, none (default: high)
+    --severity <level>     Only display findings at or above this level. Does not change
+                           the exit code, which is still driven by --fail-on.
+                           Levels: low, medium, high (default: low)
     --disable <IDs>        Comma-separated rule identifiers to skip, e.g. SG001,SG005
     --exclude <path>       Skip any path containing this substring (repeatable)
     --baseline <file>      Suppress findings listed in a baseline file

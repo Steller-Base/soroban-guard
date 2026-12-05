@@ -137,6 +137,78 @@ fn default_fail_on_high_exits_nonzero() {
 }
 
 #[test]
+fn severity_filters_displayed_findings() {
+    let output = bin()
+        .args([
+            vulnerable_fixture().as_str(),
+            "--severity",
+            "high",
+            "--format",
+            "json",
+            "--fail-on",
+            "none",
+        ])
+        .output()
+        .expect("run binary");
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("\"severity\":\"HIGH\""),
+        "expected high findings: {stdout}"
+    );
+    assert!(
+        !stdout.contains("\"severity\":\"MEDIUM\""),
+        "medium findings should be filtered out: {stdout}"
+    );
+    assert!(
+        !stdout.contains("\"severity\":\"LOW\""),
+        "low findings should be filtered out: {stdout}"
+    );
+    assert!(
+        stdout.contains("\"medium\":0") && stdout.contains("\"low\":0"),
+        "summary should reflect filtered findings: {stdout}"
+    );
+}
+
+#[test]
+fn severity_does_not_change_exit_code() {
+    let dir = std::env::temp_dir().join(format!("sg-severity-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    std::fs::write(
+        dir.join("medium.rs"),
+        "pub fn f(x: Option<u32>) -> u32 { x.unwrap() }\n",
+    )
+    .expect("write medium.rs");
+    let dir_arg = dir.to_string_lossy().to_string();
+
+    let output = bin()
+        .args([
+            dir_arg.as_str(),
+            "--severity",
+            "high",
+            "--format",
+            "json",
+            "--fail-on",
+            "medium",
+        ])
+        .output()
+        .expect("run binary");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "--fail-on should still consider hidden findings"
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("\"total\":0"),
+        "the medium finding should be hidden from the report: {stdout}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn non_utf8_file_is_skipped_unless_strict() {
     let dir = std::env::temp_dir().join(format!("sg-nonutf8-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
