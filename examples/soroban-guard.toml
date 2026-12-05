@@ -1,0 +1,11 @@
+# Example soroban-guard configuration.
+#
+# Copy this to `.soroban-guard.toml` in your project root to have these
+# settings picked up automatically, or pass it explicitly with
+# `--config examples/soroban-guard.toml`.
+#
+# Precedence: built-in defaults < this file < explicit CLI flags.
+
+fail-on = "medium"
+exclude = ["target", "tests/fixtures"]
+disabled = ["SG105", "SG007"]

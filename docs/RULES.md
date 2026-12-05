@@ -1,7 +1,9 @@
 # Rules reference
 
 Every rule has a stable identifier (`SGxxx`), a default severity, and a short
-description. Rules can be disabled with `--disable SGxxx,SGyyy`.
+description. Rules can be disabled with `--disable SGxxx,SGyyy`, or persistently
+via the `disabled` key in a [`.soroban-guard.toml`](../README.md#configuration-file)
+config file.
 
 The linter analyses the *masked* source (comments and string literals blanked),
 so examples below show the code shape that triggers each rule.

@@ -46,6 +46,8 @@ OPTIONS:
                           (low, medium, high, none; default: high)
     --disable <IDs>       Comma-separated rule identifiers to skip, e.g. SG001,SG005
     --exclude <path>      Skip any path containing this substring (repeatable)
+    --config <file>       Load settings from a TOML file
+                          (default: ./.soroban-guard.toml when present)
     --baseline <file>     Suppress findings listed in a baseline file
     --write-baseline <f>  Write current findings to a baseline file and exit 0
     --max-file-bytes <n>  Skip files larger than n bytes (default: 2097152 = 2 MiB)
@@ -69,6 +71,10 @@ soroban-guard contracts/ --disable SG002
 
 # Skip vendored code and tests.
 soroban-guard contracts/ --exclude target --exclude tests
+
+# Load project settings from a config file (also auto-discovered as
+# ./.soroban-guard.toml).
+soroban-guard contracts/ --config examples/soroban-guard.toml
 
 # List every available rule.
 soroban-guard --list-rules
@@ -133,6 +139,31 @@ soroban-guard contracts/ --baseline .soroban-guard-baseline.txt --fail-on high
 
 Baseline entries are tab-separated `rule_id`, path, and line number. When code
 moves, previously suppressed findings surface again, as intended.
+
+## Configuration file
+
+`--disable`, `--exclude`, and `--fail-on` can be persisted in a
+`.soroban-guard.toml` file. When it exists in the current directory it is loaded
+automatically; use `--config <file>` to point at a different file.
+
+```toml
+# .soroban-guard.toml
+fail-on = "medium"
+exclude = ["target", "tests/fixtures"]
+disabled = ["SG105", "SG007"]
+```
+
+Supported keys are `fail-on` (`low`/`medium`/`high`/`none`), `exclude`, and
+`disabled`. The parser is hand-written so the crate stays dependency-free; any
+other key is reported as an error.
+
+Precedence is **built-in defaults < config file < explicit CLI flags**. Passing
+`--fail-on`, `--exclude`, or `--disable` on the command line replaces the value
+from the file for that run. A malformed config file makes the tool exit with
+status `2` and an error naming the file and line.
+
+See [`examples/soroban-guard.toml`](examples/soroban-guard.toml) for a complete
+example.
 
 ## pre-commit
 
