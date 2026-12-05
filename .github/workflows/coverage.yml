@@ -23,10 +23,30 @@ jobs:
         run: cargo install cargo-llvm-cov --locked
 
       - name: Generate coverage (lcov)
-        run: cargo llvm-cov --all --lcov --output-path lcov.info
+        run: cargo llvm-cov --all --lcov --output-path lcov.info --fail-under-lines 80
+
+      - name: Report coverage summary
+        if: always()
+        run: |
+          if [ -f lcov.info ]; then
+            lines_found=$(awk -F: '/^LF:/{sum+=$2} END{print sum+0}' lcov.info)
+            lines_hit=$(awk -F: '/^LH:/{sum+=$2} END{print sum+0}' lcov.info)
+            if [ "$lines_found" -gt 0 ]; then
+              percent=$(awk -v hit="$lines_hit" -v found="$lines_found" 'BEGIN{printf "%.1f", (hit/found)*100}')
+              {
+                echo "### Coverage"
+                echo ""
+                echo "Line coverage: **${percent}%** (${lines_hit}/${lines_found} lines)"
+                echo ""
+                echo "Required minimum: **80%**"
+              } >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
 
       - name: Upload coverage artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: coverage-lcov
           path: lcov.info
+          if-no-files-found: warn

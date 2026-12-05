@@ -5,7 +5,9 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use soroban_guard::{report, rules, scan_source, Config, Finding, Severity};
+use soroban_guard::{
+    config as guard_config, report, rules, scan_source, Config, Finding, Severity,
+};
 
 const DEFAULT_MAX_FILE_BYTES: u64 = 2 * 1024 * 1024;
 
@@ -13,9 +15,11 @@ struct Options {
     paths: Vec<String>,
     format: String,
     fail_on: Option<Severity>,
+    fail_on_provided: bool,
     severity: Severity,
     disable: Vec<String>,
     exclude: Vec<String>,
+    config: Option<String>,
     baseline: Option<String>,
     write_baseline: Option<String>,
     list_rules: bool,
@@ -39,9 +43,11 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         paths: Vec::new(),
         format: "text".to_string(),
         fail_on: Some(Severity::High),
+        fail_on_provided: false,
         severity: Severity::Low,
         disable: Vec::new(),
         exclude: Vec::new(),
+        config: None,
         baseline: None,
         write_baseline: None,
         list_rules: false,
@@ -76,6 +82,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
             "--fail-on" => {
                 i += 1;
                 let value = args.get(i).ok_or("--fail-on requires a value")?;
+                options.fail_on_provided = true;
                 if value.eq_ignore_ascii_case("none") {
                     options.fail_on = None;
                 } else {
@@ -105,6 +112,11 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
                 i += 1;
                 let value = args.get(i).ok_or("--exclude requires a value")?;
                 options.exclude.push(value.clone());
+            }
+            "--config" => {
+                i += 1;
+                let value = args.get(i).ok_or("--config requires a value")?;
+                options.config = Some(value.clone());
             }
             "--baseline" => {
                 i += 1;
@@ -146,18 +158,56 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         return Err("no input paths provided".to_string());
     }
 
-    let config = Config {
-        disabled: options.disable.clone(),
+    let config_path = match &options.config {
+        Some(path) => Some(path.clone()),
+        None => {
+            let default = Path::new(".soroban-guard.toml");
+            if default.is_file() {
+                Some(default.to_string_lossy().to_string())
+            } else {
+                None
+            }
+        }
     };
+
+    let file_config = match &config_path {
+        Some(path) => {
+            let text = std::fs::read_to_string(path)
+                .map_err(|error| format!("failed to read config {path}: {error}"))?;
+            guard_config::parse(&text)
+                .map_err(|error| format!("{path}:{}: {}", error.line, error.message))?
+        }
+        None => guard_config::FileConfig::default(),
+    };
+
+    // Merge order: built-in defaults < config file < explicit CLI flags.
+    let fail_on = if options.fail_on_provided {
+        options.fail_on
+    } else {
+        match file_config.fail_on {
+            Some(guard_config::FailOn::None) => None,
+            Some(guard_config::FailOn::Level(level)) => Some(level),
+            None => Some(Severity::High),
+        }
+    };
+
+    let exclude = if options.exclude.is_empty() {
+        file_config.exclude.unwrap_or_default()
+    } else {
+        options.exclude.clone()
+    };
+
+    let disabled = if options.disable.is_empty() {
+        file_config.disabled.unwrap_or_default()
+    } else {
+        options.disable.clone()
+    };
+
+    let config = Config { disabled };
 
     let mut files: Vec<PathBuf> = Vec::new();
     for path in &options.paths {
-        collect_files(
-            Path::new(path),
-            &options.exclude,
-            &mut files,
-            options.strict,
-        )?;
+        collect_files(Path::new(path), &exclude, &mut files, options.strict)?;
     }
     if files.is_empty() {
         eprintln!("warning: no .rs files found in the provided paths");
@@ -235,8 +285,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
     let failed = if options.write_baseline.is_some() {
         false
     } else {
-        options
-            .fail_on
+        fail_on
             .map(|threshold| findings.iter().any(|finding| finding.severity >= threshold))
             .unwrap_or(false)
     };
@@ -395,6 +444,8 @@ OPTIONS:
                            Levels: low, medium, high (default: low)
     --disable <IDs>        Comma-separated rule identifiers to skip, e.g. SG001,SG005
     --exclude <path>       Skip any path containing this substring (repeatable)
+    --config <file>        Load settings from a TOML file
+                           (default: ./.soroban-guard.toml when present)
     --baseline <file>      Suppress findings listed in a baseline file
     --write-baseline <file> Write the current findings to a baseline file and exit 0
     --max-file-bytes <n>   Skip files larger than n bytes (default: 2097152 = 2 MiB)
@@ -409,6 +460,7 @@ EXAMPLES:
     soroban-guard contracts/ --exclude target --exclude tests
     soroban-guard contracts/ --write-baseline .soroban-guard-baseline.txt
     soroban-guard contracts/ --baseline .soroban-guard-baseline.txt
+    soroban-guard contracts/ --config examples/soroban-guard.toml
     soroban-guard contracts/ --format sarif > results.sarif",
         version = env!("CARGO_PKG_VERSION")
     );

@@ -13,6 +13,20 @@ cargo clippy --all-targets -- -D warnings
 
 All four commands must pass before a pull request is merged; CI runs them too.
 
+## Test coverage
+
+CI enforces a minimum of **80% line coverage**. Reproduce the check locally:
+
+```bash
+cargo install cargo-llvm-cov --locked
+cargo llvm-cov --all --fail-under-lines 80
+```
+
+A pull request that drops line coverage below the 80% floor fails the `Coverage`
+workflow. Add or expand tests until the threshold is met. To inspect which lines
+are uncovered, generate an HTML report with
+`cargo llvm-cov --all --html --open`.
+
 ## Project layout
 
 ```

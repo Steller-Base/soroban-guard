@@ -58,6 +58,20 @@ fn detects_malware_and_suspicious_intent() {
 }
 
 #[test]
+fn detects_every_non_ascii_identifier() {
+    let findings = findings_for("unicode_identifiers.rs");
+    let sg105: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.rule_id == "SG105")
+        .collect();
+    assert_eq!(
+        sg105.len(),
+        2,
+        "expected one SG105 finding per non-ASCII identifier, got {sg105:?}"
+    );
+}
+
+#[test]
 fn clean_contract_has_no_high_findings() {
     let findings = findings_for("clean_token.rs");
     let high: Vec<_> = findings

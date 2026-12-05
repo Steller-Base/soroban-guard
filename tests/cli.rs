@@ -14,6 +14,13 @@ fn vulnerable_fixture() -> String {
     format!("{}/vulnerable_token.rs", fixture_dir())
 }
 
+fn temp_project(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("sg-config-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    dir
+}
+
 #[test]
 fn list_rules_prints_all_rules() {
     let output = bin().arg("--list-rules").output().expect("run binary");
@@ -137,78 +144,6 @@ fn default_fail_on_high_exits_nonzero() {
 }
 
 #[test]
-fn severity_filters_displayed_findings() {
-    let output = bin()
-        .args([
-            vulnerable_fixture().as_str(),
-            "--severity",
-            "high",
-            "--format",
-            "json",
-            "--fail-on",
-            "none",
-        ])
-        .output()
-        .expect("run binary");
-    assert!(output.status.success());
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        stdout.contains("\"severity\":\"HIGH\""),
-        "expected high findings: {stdout}"
-    );
-    assert!(
-        !stdout.contains("\"severity\":\"MEDIUM\""),
-        "medium findings should be filtered out: {stdout}"
-    );
-    assert!(
-        !stdout.contains("\"severity\":\"LOW\""),
-        "low findings should be filtered out: {stdout}"
-    );
-    assert!(
-        stdout.contains("\"medium\":0") && stdout.contains("\"low\":0"),
-        "summary should reflect filtered findings: {stdout}"
-    );
-}
-
-#[test]
-fn severity_does_not_change_exit_code() {
-    let dir = std::env::temp_dir().join(format!("sg-severity-{}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    std::fs::create_dir_all(&dir).expect("create temp dir");
-    std::fs::write(
-        dir.join("medium.rs"),
-        "pub fn f(x: Option<u32>) -> u32 { x.unwrap() }\n",
-    )
-    .expect("write medium.rs");
-    let dir_arg = dir.to_string_lossy().to_string();
-
-    let output = bin()
-        .args([
-            dir_arg.as_str(),
-            "--severity",
-            "high",
-            "--format",
-            "json",
-            "--fail-on",
-            "medium",
-        ])
-        .output()
-        .expect("run binary");
-    assert_eq!(
-        output.status.code(),
-        Some(1),
-        "--fail-on should still consider hidden findings"
-    );
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    assert!(
-        stdout.contains("\"total\":0"),
-        "the medium finding should be hidden from the report: {stdout}"
-    );
-
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
 fn non_utf8_file_is_skipped_unless_strict() {
     let dir = std::env::temp_dir().join(format!("sg-nonutf8-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
@@ -305,6 +240,222 @@ fn oversized_file_is_skipped_unless_strict() {
         strict.status.code(),
         Some(2),
         "--strict should fail on an oversized file"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn config_file_is_discovered() {
+    let dir = temp_project("discover");
+    std::fs::write(dir.join("code.rs"), "pub fn café() -> u32 { 1 }\n").expect("write code");
+    std::fs::write(dir.join(".soroban-guard.toml"), "disabled = [\"SG105\"]\n")
+        .expect("write config");
+
+    let output = bin()
+        .current_dir(&dir)
+        .args(["code.rs", "--format", "json", "--fail-on", "none"])
+        .output()
+        .expect("run binary");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(output.status.success());
+    assert!(
+        stdout.contains("\"total\":0"),
+        "an auto-discovered config should disable SG105: {stdout}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn explicit_config_overrides_discovery() {
+    let dir = temp_project("explicit");
+    std::fs::write(dir.join("code.rs"), "pub fn café() -> u32 { 1 }\n").expect("write code");
+    std::fs::write(dir.join(".soroban-guard.toml"), "disabled = [\"SG105\"]\n")
+        .expect("write discovered config");
+    std::fs::write(dir.join("other.toml"), "fail-on = \"none\"\n").expect("write explicit config");
+
+    let output = bin()
+        .current_dir(&dir)
+        .args(["code.rs", "--config", "other.toml", "--format", "json"])
+        .output()
+        .expect("run binary");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("SG105"),
+        "an explicit --config should take precedence over discovery: {stdout}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cli_flags_override_config_values() {
+    let dir = temp_project("precedence");
+    std::fs::write(dir.join("code.rs"), "pub fn café() -> u32 { todo!() }\n").expect("write code");
+    std::fs::write(
+        dir.join(".soroban-guard.toml"),
+        "disabled = [\"SG105\"]\nfail-on = \"none\"\n",
+    )
+    .expect("write config");
+
+    let output = bin()
+        .current_dir(&dir)
+        .args([
+            "code.rs",
+            "--disable",
+            "SG007",
+            "--fail-on",
+            "high",
+            "--format",
+            "json",
+        ])
+        .output()
+        .expect("run binary");
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("SG105"),
+        "CLI --disable should replace the file's disabled list: {stdout}"
+    );
+    assert!(
+        !stdout.contains("SG007"),
+        "CLI --disable SG007 should hide SG007: {stdout}"
+    );
+    assert!(
+        output.status.success(),
+        "no high finding, so CLI --fail-on high should pass"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn cli_fail_on_overrides_config() {
+    let dir = temp_project("failon");
+    std::fs::write(dir.join("code.rs"), "pub fn café() -> u32 { 1 }\n").expect("write code");
+    std::fs::write(dir.join(".soroban-guard.toml"), "fail-on = \"none\"\n").expect("write config");
+
+    let from_config = bin()
+        .current_dir(&dir)
+        .arg("code.rs")
+        .output()
+        .expect("run binary");
+    assert!(
+        from_config.status.success(),
+        "config fail-on none should not fail the run"
+    );
+
+    let from_cli = bin()
+        .current_dir(&dir)
+        .args(["code.rs", "--fail-on", "medium"])
+        .output()
+        .expect("run binary");
+    assert_eq!(
+        from_cli.status.code(),
+        Some(1),
+        "CLI --fail-on medium should override the config's fail-on none (SG105 is medium)"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn malformed_config_exits_two_with_location() {
+    let dir = temp_project("malformed");
+    std::fs::write(dir.join("code.rs"), "pub fn f() {}\n").expect("write code");
+    std::fs::write(dir.join(".soroban-guard.toml"), "fail-on = \"banana\"\n")
+        .expect("write config");
+
+    let output = bin()
+        .current_dir(&dir)
+        .arg("code.rs")
+        .output()
+        .expect("run binary");
+    assert_eq!(
+        output.status.code(),
+        Some(2),
+        "a malformed config should exit with code 2"
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains(".soroban-guard.toml"),
+        "error should name the config file: {stderr}"
+    );
+    assert!(
+        stderr.contains(":1:"),
+        "error should name the offending line: {stderr}"
+    );
+
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn severity_filters_displayed_findings() {
+    let output = bin()
+        .args([
+            vulnerable_fixture().as_str(),
+            "--severity",
+            "high",
+            "--format",
+            "json",
+            "--fail-on",
+            "none",
+        ])
+        .output()
+        .expect("run binary");
+    assert!(output.status.success());
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("\"severity\":\"HIGH\""),
+        "expected high findings: {stdout}"
+    );
+    assert!(
+        !stdout.contains("\"severity\":\"MEDIUM\""),
+        "medium findings should be filtered out: {stdout}"
+    );
+    assert!(
+        !stdout.contains("\"severity\":\"LOW\""),
+        "low findings should be filtered out: {stdout}"
+    );
+    assert!(
+        stdout.contains("\"medium\":0") && stdout.contains("\"low\":0"),
+        "summary should reflect filtered findings: {stdout}"
+    );
+}
+
+#[test]
+fn severity_does_not_change_exit_code() {
+    let dir = std::env::temp_dir().join(format!("sg-severity-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("create temp dir");
+    std::fs::write(
+        dir.join("medium.rs"),
+        "pub fn f(x: Option<u32>) -> u32 { x.unwrap() }\n",
+    )
+    .expect("write medium.rs");
+    let dir_arg = dir.to_string_lossy().to_string();
+
+    let output = bin()
+        .args([
+            dir_arg.as_str(),
+            "--severity",
+            "high",
+            "--format",
+            "json",
+            "--fail-on",
+            "medium",
+        ])
+        .output()
+        .expect("run binary");
+    assert_eq!(
+        output.status.code(),
+        Some(1),
+        "--fail-on should still consider hidden findings"
+    );
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    assert!(
+        stdout.contains("\"total\":0"),
+        "the medium finding should be hidden from the report: {stdout}"
     );
 
     let _ = std::fs::remove_dir_all(&dir);
