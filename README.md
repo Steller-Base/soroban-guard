@@ -2,6 +2,7 @@
 
 [![CI](https://github.com/Steller-Base/soroban-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/Steller-Base/soroban-guard/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Coverage](https://img.shields.io/badge/coverage-%E2%89%A580%25-brightgreen)](https://github.com/Steller-Base/soroban-guard/actions/workflows/coverage.yml)
 
 **soroban-guard** is a fast, dependency-free static security linter for
 [Soroban](https://soroban.stellar.org/) smart contracts on the Stellar network.
@@ -193,6 +194,16 @@ for finding in findings {
 preserving byte offsets. Rules then match against the masked view to avoid false
 positives, while snippets and hardcoded-key detection read the original. This
 keeps the tool dependency-free and very fast, with no compiler or `syn` needed.
+
+## Coverage
+
+Line coverage is enforced at **80%** in CI via
+[`cargo llvm-cov --fail-under-lines 80`](.github/workflows/coverage.yml); a pull
+request that drops coverage below the floor fails the `Coverage` workflow. Each
+run generates an `lcov.info` report, prints the line-coverage percentage in the
+job summary, and uploads the report as an artifact. Download it from the
+[coverage workflow](https://github.com/Steller-Base/soroban-guard/actions/workflows/coverage.yml)
+run of your choice to inspect uncovered lines.
 
 ## Contributing
 
