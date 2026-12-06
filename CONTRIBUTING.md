@@ -53,6 +53,28 @@ docs/RULES.md       rule reference
 Rules must not add third-party dependencies — the crate is intentionally
 dependency-free.
 
+## Fuzzing
+
+The `fuzz/` crate contains [`cargo-fuzz`](https://github.com/rust-fuzz/cargo-fuzz)
+targets that feed arbitrary bytes to the scanner. Install the tooling once:
+
+```bash
+rustup toolchain install nightly
+cargo install cargo-fuzz
+```
+
+Run a target from the repository root:
+
+```bash
+cargo +nightly fuzz run mask   # scanner::mask (asserts byte-length preservation)
+cargo +nightly fuzz run scan   # scan_source on arbitrary input
+```
+
+The seed corpus lives in `fuzz/corpus/<target>/` and includes the sample
+contracts from `tests/fixtures/`. Fuzzing is intended to be run locally when
+changing `src/scanner.rs` or the parsing code; it is not run in CI on every
+push to keep CI cost low.
+
 ## Good first issues
 
 Look for issues labelled `good first issue`. They are scoped to be completed in
