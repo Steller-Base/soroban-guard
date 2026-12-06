@@ -112,6 +112,21 @@ contracts/token.rs:19:23 MEDIUM  [SG003] `.unwrap` can panic; validate input and
 The composite action installs the linter and scans the given path. Extra CLI
 flags can be passed through `args`.
 
+**Requirements:** the job must have a Rust toolchain, because the action
+compiles `soroban-guard` from source with `cargo install`. Add a toolchain step
+before it:
+
+```yaml
+- uses: dtolnay/rust-toolchain@stable
+- uses: Steller-Base/soroban-guard@main
+  with:
+    path: contracts/
+    fail-on: high
+```
+
+The action caches the Cargo registry and build output (keyed by runner OS), so
+repeat runs reuse compiled dependencies instead of recompiling from scratch.
+
 ## Docker
 
 ```bash

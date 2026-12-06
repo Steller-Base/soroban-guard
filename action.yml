@@ -22,9 +22,27 @@ inputs:
 runs:
   using: "composite"
   steps:
+    - name: Cache cargo registry and build
+      uses: actions/cache@v4
+      with:
+        path: |
+          ~/.cargo/registry
+          ~/.cargo/git
+          ${{ runner.temp }}/soroban-guard-target
+        key: ${{ runner.os }}-soroban-guard-cache-v1
+        restore-keys: |
+          ${{ runner.os }}-soroban-guard-cache-
+
     - name: Install soroban-guard
       shell: bash
-      run: cargo install --path "${{ github.action_path }}" --root "$RUNNER_TEMP/soroban-guard" --quiet
+      env:
+        CARGO_TARGET_DIR: ${{ runner.temp }}/soroban-guard-target
+      run: |
+        if ! command -v cargo >/dev/null 2>&1; then
+          echo "::error::A Rust toolchain is required. Add a setup step such as dtolnay/rust-toolchain@stable before Steller-Base/soroban-guard."
+          exit 1
+        fi
+        cargo install --path "${{ github.action_path }}" --root "$RUNNER_TEMP/soroban-guard" --quiet
 
     - name: Run soroban-guard
       shell: bash
