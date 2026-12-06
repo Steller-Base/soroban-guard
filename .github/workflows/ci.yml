@@ -9,8 +9,52 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # Build and test on every supported OS. `fail-fast: false` keeps failures
+  # visible per platform instead of cancelling the others.
   test:
-    name: build, test, lint
+    name: test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo build --all
+
+      - name: Run tests
+        run: cargo test --all
+
+  # Ensure the crate still builds and tests on the declared MSRV (1.74).
+  msrv:
+    name: msrv (1.74)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rust 1.74.0
+        uses: dtolnay/rust-toolchain@1.74.0
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@v2
+
+      - name: Build (MSRV)
+        run: cargo build --all
+
+      - name: Run tests (MSRV)
+        run: cargo test --all
+
+  # Formatting, lints, and CLI/SARIF sanity checks (Linux only).
+  lint:
+    name: lint (fmt, clippy, sanity)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -28,9 +72,6 @@ jobs:
 
       - name: Clippy (deny warnings)
         run: cargo clippy --all-targets -- -D warnings
-
-      - name: Run tests
-        run: cargo test --all
 
       - name: List rules
         run: cargo run --quiet -- --list-rules
