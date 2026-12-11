@@ -81,8 +81,10 @@ calls `extend_ttl(`. Soroban storage entries expire; state can be lost.
 
 ## SG006 — Unsafe code in contract (High)
 
-`unsafe {`, `unsafe fn`, `unsafe impl`, or `unsafe trait`. Soroban contracts
-rarely need `unsafe`; it bypasses Rust's memory-safety guarantees.
+`unsafe` as its own token, with or without whitespace before `{`, or followed
+by `fn`, `impl`, or `trait` (`unsafe{` and `unsafe fn` both match). Longer
+identifiers containing `unsafe` (such as `unsafe_fn`) do not match. Soroban
+contracts rarely need `unsafe`; it bypasses Rust's memory-safety guarantees.
 
 **Fix** — remove it, or isolate and document why it is sound.
 

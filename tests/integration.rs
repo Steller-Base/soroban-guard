@@ -44,6 +44,61 @@ fn detects_unsafe_code() {
     assert!(has_rule(&findings_for("vulnerable_token.rs"), "SG006"));
 }
 
+fn sg006(source: &str) -> Vec<soroban_guard::Finding> {
+    scan_source("contract.rs", source, &Config::default())
+        .into_iter()
+        .filter(|finding| finding.rule_id == "SG006")
+        .collect()
+}
+
+#[test]
+fn sg006_reports_unsafe_without_a_space_and_ignores_identifiers() {
+    let tight = "pub fn f() { unsafe{ let x = 1; let _ = x; } }\n";
+    let hits = sg006(tight);
+    assert_eq!(
+        hits.len(),
+        1,
+        "expected one SG006 for unsafe{{, got {hits:?}"
+    );
+    assert_eq!(hits[0].severity, Severity::High);
+    assert_eq!(hits[0].line, 1);
+    assert!(hits[0].snippet.contains("unsafe{"));
+
+    for source in [
+        "pub unsafe fn f() {}\n",
+        "pub unsafe  fn f() {}\n",
+        "pub unsafe impl Foo {}\n",
+        "pub unsafe trait Bar {}\n",
+        "pub fn f() { unsafe { let _ = 1; } }\n",
+        "pub fn f() { unsafe\n{ let _ = 1; } }\n",
+        "pub fn f() { unsafe\t{ let _ = 1; } }\n",
+    ] {
+        let hits = sg006(source);
+        assert_eq!(
+            hits.len(),
+            1,
+            "expected one SG006 finding for {source:?}, got {hits:?}"
+        );
+        assert_eq!(hits[0].severity, Severity::High);
+    }
+
+    for source in [
+        "pub fn f() { let unsafe_count = 1; let _ = unsafe_count; }\n",
+        "pub fn f() { let my_unsafe = 1; let _ = my_unsafe; }\n",
+        "pub struct my_unsafe {}\n",
+        "pub fn unsafe_fn_name() { let _ = 1; }\n",
+        "pub fn f() { let s = \"unsafe{\"; }\n",
+        "// unsafe{\npub fn f() {}\n",
+        "pub fn f() { let r#unsafe = 1; let _ = r#unsafe; }\n",
+    ] {
+        let hits = sg006(source);
+        assert!(
+            hits.is_empty(),
+            "SG006 should ignore {source:?}, got {hits:?}"
+        );
+    }
+}
+
 #[test]
 fn detects_unfinished_code() {
     assert!(has_rule(&findings_for("vulnerable_token.rs"), "SG007"));
