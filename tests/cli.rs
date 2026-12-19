@@ -460,3 +460,65 @@ fn severity_does_not_change_exit_code() {
 
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn output_writes_the_report_to_a_file_and_keeps_stdout_clean() {
+    let dir = temp_project("output");
+    let report = dir.join("report.json");
+    std::fs::write(&report, "stale contents that must be overwritten").expect("seed report");
+
+    let output = bin()
+        .args([
+            vulnerable_fixture().as_str(),
+            "--format",
+            "json",
+            "--output",
+        ])
+        .arg(&report)
+        .output()
+        .expect("run binary");
+    // Findings at or above the default --fail-on still drive the exit code.
+    assert_eq!(output.status.code(), Some(1));
+    assert!(output.stdout.is_empty(), "stdout must not carry the report");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(stderr.lines().count(), 1, "one summary line: {stderr}");
+    assert!(stderr.contains("finding(s) to"), "{stderr}");
+
+    // The file holds exactly what --format json prints to stdout.
+    let expected = bin()
+        .args([vulnerable_fixture().as_str(), "--format", "json"])
+        .output()
+        .expect("run binary");
+    let written = std::fs::read_to_string(&report).expect("read report");
+    assert_eq!(written, String::from_utf8_lossy(&expected.stdout));
+    assert!(written.trim_start().starts_with('{') || written.trim_start().starts_with('['));
+    assert!(written.contains("SG001"), "{written}");
+}
+
+#[test]
+fn output_to_an_unwritable_path_exits_two() {
+    let dir = temp_project("output-unwritable");
+    let report = dir.join("missing-dir").join("report.json");
+    let output = bin()
+        .args([vulnerable_fixture().as_str(), "--output"])
+        .arg(&report)
+        .output()
+        .expect("run binary");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("error: failed to write report") && stderr.contains("report.json"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn output_requires_a_value() {
+    let output = bin()
+        .args([vulnerable_fixture().as_str(), "--output"])
+        .output()
+        .expect("run binary");
+    assert_eq!(output.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&output.stderr).contains("--output requires a value"));
+}

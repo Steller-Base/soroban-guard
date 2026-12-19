@@ -22,6 +22,7 @@ struct Options {
     config: Option<String>,
     baseline: Option<String>,
     write_baseline: Option<String>,
+    output: Option<String>,
     list_rules: bool,
     strict: bool,
     max_file_bytes: u64,
@@ -50,6 +51,7 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         config: None,
         baseline: None,
         write_baseline: None,
+        output: None,
         list_rules: false,
         strict: false,
         max_file_bytes: DEFAULT_MAX_FILE_BYTES,
@@ -127,6 +129,11 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
                 i += 1;
                 let value = args.get(i).ok_or("--write-baseline requires a value")?;
                 options.write_baseline = Some(value.clone());
+            }
+            "--output" => {
+                i += 1;
+                let value = args.get(i).ok_or("--output requires a value")?;
+                options.output = Some(value.clone());
             }
             "--strict" | "--fail-on-read-error" => options.strict = true,
             "--max-file-bytes" => {
@@ -279,8 +286,17 @@ fn run(args: Vec<String>) -> Result<ExitCode, String> {
         "sarif" => report::render_sarif(&displayed),
         _ => report::render_text(&displayed),
     };
-    print!("{output}");
-    let _ = std::io::stdout().flush();
+    match &options.output {
+        Some(path) => {
+            std::fs::write(path, &output)
+                .map_err(|error| format!("failed to write report {path}: {error}"))?;
+            eprintln!("wrote {} finding(s) to {path}", displayed.len());
+        }
+        None => {
+            print!("{output}");
+            let _ = std::io::stdout().flush();
+        }
+    }
 
     let failed = if options.write_baseline.is_some() {
         false
@@ -448,6 +464,7 @@ OPTIONS:
                            (default: ./.soroban-guard.toml when present)
     --baseline <file>      Suppress findings listed in a baseline file
     --write-baseline <file> Write the current findings to a baseline file and exit 0
+    --output <file>        Write the report to a file (overwriting it) instead of stdout
     --max-file-bytes <n>   Skip files larger than n bytes (default: 2097152 = 2 MiB)
     --strict               Fail (exit 2) on unreadable, oversized, or non-UTF-8 files
     --list-rules           Print all rules with their default severity and exit
@@ -461,7 +478,7 @@ EXAMPLES:
     soroban-guard contracts/ --write-baseline .soroban-guard-baseline.txt
     soroban-guard contracts/ --baseline .soroban-guard-baseline.txt
     soroban-guard contracts/ --config examples/soroban-guard.toml
-    soroban-guard contracts/ --format sarif > results.sarif",
+    soroban-guard contracts/ --format sarif --output results.sarif",
         version = env!("CARGO_PKG_VERSION")
     );
 }
