@@ -113,6 +113,69 @@ fn detects_malware_and_suspicious_intent() {
 }
 
 #[test]
+fn sg104_reports_host_access_apis_at_high_severity() {
+    let source = "pub fn f() {\n\
+        let _ = std::fs::read(\"x\");\n\
+        let _ = std::thread::spawn(|| {});\n\
+        let _ = std::time::Duration::from_secs(1);\n\
+        let _ = SystemTime::now();\n\
+        let _ = Instant::now();\n\
+        let _ = std::os::raw::c_int::default();\n\
+        let _ = std::ffi::CString::new(\"x\");\n\
+        let _ = std::io::stdin();\n\
+        let _ = env!(\"HOME\");\n\
+        let _ = option_env!(\"TOKEN\");\n\
+    }\n";
+    let findings = scan_source("contract.rs", source, &Config::default());
+    let sg104: Vec<_> = findings
+        .iter()
+        .filter(|finding| finding.rule_id == "SG104")
+        .collect();
+    for pattern in [
+        "std::fs",
+        "std::thread",
+        "std::time",
+        "SystemTime::now",
+        "Instant::now",
+        "std::os",
+        "std::ffi",
+        "std::io",
+        "env!",
+        "option_env!",
+    ] {
+        let tick = format!("`{pattern}`");
+        let hits: Vec<_> = sg104
+            .iter()
+            .filter(|finding| finding.message.contains(&tick))
+            .collect();
+        assert_eq!(
+            hits.len(),
+            1,
+            "expected one SG104 finding for {pattern}: {sg104:?}"
+        );
+        assert_eq!(hits[0].severity, Severity::High, "{pattern}");
+    }
+    // `env!` inside `option_env!` is not reported twice.
+    assert_eq!(sg104.len(), 10, "{sg104:?}");
+}
+
+#[test]
+fn sg104_ignores_soroban_sdk_host_calls() {
+    let source = "use soroban_sdk::{contract, contractimpl, Env};\n\
+        pub fn f(env: Env) -> u64 {\n\
+        let now = env.ledger().timestamp();\n\
+        env.storage().instance().extend_ttl(1, 2);\n\
+        env.events().publish((1u32,), now);\n\
+        now\n\
+    }\n";
+    let findings = scan_source("contract.rs", source, &Config::default());
+    assert!(
+        !findings.iter().any(|finding| finding.rule_id == "SG104"),
+        "{findings:?}"
+    );
+}
+
+#[test]
 fn detects_every_non_ascii_identifier() {
     let findings = findings_for("unicode_identifiers.rs");
     let sg105: Vec<_> = findings

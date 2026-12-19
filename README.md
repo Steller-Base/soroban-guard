@@ -218,7 +218,7 @@ honest mistakes.
 | SG101 | High     | Contract can replace its own WASM (`update_current_contract_wasm`) |
 | SG102 | High     | Payment/transfer line with a hardcoded Stellar recipient address |
 | SG103 | Medium   | Obfuscation primitives (`transmute`, `include_bytes!`, raw pointers, …) |
-| SG104 | High     | Host I/O in contract code (`std::process`, sockets, env, …) |
+| SG104 | High     | Host I/O in contract code (`std::process`, sockets, files, clocks, env, …) |
 | SG105 | Medium   | Non-ASCII characters in code (homoglyph/obfuscation) |
 | SG106 | Medium   | Long encoded (hex/base64) string literal that may hide a payload |
 

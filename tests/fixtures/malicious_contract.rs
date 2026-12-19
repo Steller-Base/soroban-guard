@@ -29,6 +29,17 @@ impl HiddenBackdoor {
         let _ = std::process::Command::new("sh");
     }
 
+    pub fn host_access() {
+        let _ = std::fs::read("x");
+        let _ = std::thread::spawn(|| {});
+        let _ = std::time::SystemTime::now();
+        let _ = std::os::raw::c_int::default();
+        let _ = std::ffi::CString::new("x");
+        let _ = std::io::stdin();
+        let _ = env!("HOME");
+        let _ = option_env!("TOKEN");
+    }
+
     pub fn homoglyph() {
         let café = 1u32;
         let _ = café;
