@@ -52,6 +52,7 @@ OPTIONS:
                           (default: ./.soroban-guard.toml when present)
     --baseline <file>     Suppress findings listed in a baseline file
     --write-baseline <f>  Write current findings to a baseline file and exit 0
+    --output <file>       Write the report to a file (overwriting it) instead of stdout
     --max-file-bytes <n>  Skip files larger than n bytes (default: 2097152 = 2 MiB)
     --strict              Fail (exit 2) on unreadable, oversized, or non-UTF-8 files
     --list-rules          Print all rules with their default severity and exit
@@ -80,6 +81,10 @@ soroban-guard contracts/ --exclude target --exclude tests
 # Load project settings from a config file (also auto-discovered as
 # ./.soroban-guard.toml).
 soroban-guard contracts/ --config examples/soroban-guard.toml
+
+# Write a JSON report to a file; stdout stays empty and a one-line summary
+# goes to stderr. An unwritable path exits 2.
+soroban-guard contracts/ --format json --output report.json
 
 # List every available rule.
 soroban-guard --list-rules
