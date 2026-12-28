@@ -131,10 +131,14 @@ Use of `transmute`, `include_bytes!`, `include_str!`, `from_utf8_unchecked`,
 ## SG104 — External I/O in contract code (High)
 
 Use of `std::process`, `Command::new`, `std::net`, `TcpStream`, `reqwest`,
-`std::env::var`, or `std::env::var_os`. Soroban contracts are sandboxed;
-reaching for the host is a strong malware/escape signal.
+`std::env::var`, `std::env::var_os`, `std::fs`, `std::thread`, `std::time`,
+`SystemTime::now`, `Instant::now`, `std::os`, `std::ffi`, `std::io`, or the
+`env!` / `option_env!` macros. Soroban contracts are sandboxed; reaching for
+the host (network, processes, filesystem, threads, clocks, FFI, or the
+environment) is a strong malware/escape signal.
 
-**Fix** — remove; contracts must not access the network, processes, or env.
+**Fix** — remove; contracts must not access the host. Use `env.ledger()` for
+time and ledger data.
 
 ## SG105 — Non-ASCII character in code (Medium)
 
